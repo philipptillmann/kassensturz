@@ -5,6 +5,8 @@ services:
     ports:
       - "127.0.0.1:${LOCAL_PORT:-8080}:8080"
     environment:
+      FINTS_PRODUCT_ID: ${FINTS_PRODUCT_ID:-}
+      FINTS_ALLOWED_HOSTS: ${FINTS_ALLOWED_HOSTS:-}
       APP_PASSWORD: ${LOCAL_APP_PASSWORD:?Set LOCAL_APP_PASSWORD (at least 12 characters)}
       PUBLIC_URL: ""
       ALLOW_HTTP: "1"

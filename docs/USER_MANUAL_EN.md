@@ -1,6 +1,6 @@
 # Kassensturz user manual
 
-Version 1.3.0 · English
+Version 1.4.0 · English
 
 ## Getting started
 
@@ -65,6 +65,14 @@ For brokerage holdings, enter purchases and sales, units and prices. Purchases r
 Link an imported bank transaction to the matching wealth operation to avoid duplication. Such links remove that bank entry from spending reports in both modes. Review and unlink before deleting or undoing an import containing linked entries.
 
 Optional market quote retrieval requires an explicit request, a user-supplied free API key and confirmation of EUR prices. It does not fetch automatically. Errors leave existing values intact. Forecasts are scenarios based on entered balances, rates and instructions; they do not guarantee returns or automatically model every tax, fee or inflation effect.
+
+## FinTS: read-only access to multiple banks
+
+Open Bank downloads (Android: More → Open bank connections) to create profiles using a bank code, official FinTS endpoint, bank user/customer ID and your own product registration. Server/Local also requires approved bank hostnames in FINTS_ALLOWED_HOSTS. FINTS_PRODUCT_ID is an optional server default; registration can instead be entered per profile. Supply the bank PIN for each download and approve using a TAN or the bank app when requested. PIN/TAN are not saved. Bank messages stay in the bank's language.
+
+The view shows separate SEPA accounts, booked balances with their own bank dates and booked transactions for a chosen period, up to 366 days through today. A bank may provide less history or restrict FinTS functionality; product registration alone does not grant access. Manual TAN, image/QR challenges and push approval are supported; animated chipTAN flicker is not implemented. Wait five seconds between push status checks.
+
+The integration cannot initiate payments or create expenses: bank downloads are a separate view and do not change CSV imports or expense charts. A successful download replaces the bank's cached snapshot; errors preserve it, while editing/deleting the profile clears it. Demo disables live access. Bank profiles and cached downloads are excluded from portable ZIP backups. Android downloads on-device without a Kassensturz server. Setup and limitations are documented in docs/FINTS.md.
 
 ## Backups and moving data
 

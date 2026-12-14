@@ -617,3 +617,10 @@ oversized PDFs are rejected rather than truncated. See the bilingual user manual
 Server deployments using an existing host HTTPS proxy can use
 `update.sh --external-proxy` on the server branch; see
 [external proxy setup](docs/SECURITY.md#existing-https-reverse-proxy).
+
+## Read-only FinTS (1.4.0)
+
+Multiple bank connections with booked balances/transactions and interactive TAN
+approval, without payment functions. For Local, set FINTS_ALLOWED_HOSTS and optional
+FINTS_PRODUCT_ID in the launcher environment (or Local Compose environment).
+[Setup and storage details](docs/FINTS.md).
