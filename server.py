@@ -90,6 +90,9 @@ def create_app(password=None, public_url=None):
         from localization import translate_message
         return jsonify(error=translate_message(message, request.cookies.get('kassensturz_language', 'de'))), status
 
+    import fints_api
+    fints_api.register(web, failure)
+
     @web.before_request
     def access_control():
         if require_https and not request.is_secure and request.path != '/healthz':
@@ -367,6 +370,7 @@ def create_app(password=None, public_url=None):
     def index():
         return send_from_directory(ledger.ROOT / 'static', 'index.html')
 
+    @web.get('/fints.js')
     @web.get('/app.js')
     @web.get('/charts.js')
     @web.get('/wealth.js')

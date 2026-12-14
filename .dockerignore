@@ -35,3 +35,6 @@
 !tests/fixtures/*.pdf
 
 !update.sh
+
+!fints_api.py
+!fints_readonly.py

@@ -613,3 +613,9 @@ oversized PDFs are rejected rather than truncated. See the bilingual user manual
 For an existing host Caddy/nginx, use `./update.sh --external-proxy` once, then
 `./update.sh` as usual. Keep custom ports in ignored `compose.server-local.yaml`.
 [External reverse proxy setup](docs/SECURITY.md#existing-https-reverse-proxy).
+
+## Read-only FinTS (1.4.0)
+
+Connect multiple banks to view booked balances and transactions, with interactive
+PIN/TAN approval and no payment functions. No automatic expense import.
+[Setup, supported flows and storage details](docs/FINTS.md).

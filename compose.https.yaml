@@ -5,6 +5,8 @@ services:
     build: .
     restart: unless-stopped
     environment:
+      FINTS_PRODUCT_ID: ${FINTS_PRODUCT_ID:-}
+      FINTS_ALLOWED_HOSTS: ${FINTS_ALLOWED_HOSTS:-}
       APP_PASSWORD: ${APP_PASSWORD:?Set APP_PASSWORD in .env (at least 12 characters)}
       PUBLIC_URL: https://${DOMAIN:?Set DOMAIN in .env}:${HTTPS_PORT:-${PORT:-443}}
     volumes:
