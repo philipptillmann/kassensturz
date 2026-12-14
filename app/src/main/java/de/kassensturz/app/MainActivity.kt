@@ -353,6 +353,13 @@ class MainActivity : Activity() {
         track.post { fill.layoutParams=FrameLayout.LayoutParams((track.width*kotlin.math.abs(amount).toDouble()/max).toInt().coerceAtLeast(if(amount==0L)0 else 2),-1) }
     }
     private fun settings() {
+        val bankBox=box(content)
+        label(bankBox,L10n.t("Bankabrufe"),20f,true)
+        button(bankBox,L10n.t("Bankverbindungen öffnen")) {
+            if(demo) toast(L10n.t("Live-Bankabrufe sind im Demo-Datensatz deaktiviert."))
+            else startActivity(Intent(this,FinTSActivity::class.java))
+        }
+
         val languageBox=box(content)
         label(languageBox,L10n.t("Sprache"),20f,true)
         button(languageBox,if(L10n.language=="en") "English → Deutsch" else "Deutsch → English") {

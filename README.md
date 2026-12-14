@@ -379,3 +379,9 @@ Receipt selection accepts images and PDF invoices (1–5 pages, up to 12 MB).
 Every PDF page is rendered into a readable JPEG, saved with the entry and included
 in backups. Keep the original PDF separately if needed. Invalid, protected or
 oversized PDFs are rejected rather than truncated. See the bilingual user manuals.
+
+## Read-only FinTS (1.4.0)
+
+Connect multiple banks to view booked balances and transactions, with interactive
+PIN/TAN approval and no payment functions. No automatic expense import.
+[Setup, supported flows and storage details](docs/FINTS.md).

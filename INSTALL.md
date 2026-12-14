@@ -80,3 +80,20 @@ Für den ersten Durchlauf **Demo** auswählen:
 Fehler bitte mit Android-Version, Gerätemodell und den Schritten zum Nachstellen
 melden. Bei Screenshots aus dem privaten Datensatz sensible Angaben ausblenden.
 Für das Testen per APK sind kein Computer, Emulator oder USB-Debugging erforderlich.
+
+## FinTS ab 1.4.0
+
+Unter Mehr → Bankverbindungen öffnen lassen sich Kontostände und gebuchte Umsätze
+mehrerer Banken lesend abrufen. Dafür braucht das Telefon Internet, die offizielle
+FinTS-Adresse der Bank, ihre Benutzer-/Kundenkennung und die eigene
+Produktregistrierung. Es gibt keine Zahlungsfunktionen und keine PIN-/TAN-Speicherung.
+Die übrige App und gespeicherte Abrufstände bleiben offline nutzbar.
+[Einrichtung und Grenzen](docs/FINTS.md).
+
+Beim Bauen wird jetzt die freie Chaquopy-16.1/CPython-3.11-Laufzeit mit
+python-fints eingebettet. Für einen lokalen Android-Studio/Gradle-Build zusätzlich
+Python 3.11 auf dem Entwicklungsrechner installieren und im PATH bereitstellen.
+Das Telefon benötigt keine separate Python-Installation. Die weiterhin rein
+manuelle GitHub-Workflow-Konfiguration enthält dafür setup-python 3.11; ein Push
+startet sie nicht. Die APK wird durch die Laufzeit größer. Neue Builds bleiben
+zustimmungspflichtig; der Quellstand allein ist keine getestete APK.

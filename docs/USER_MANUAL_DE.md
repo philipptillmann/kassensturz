@@ -1,6 +1,6 @@
 # Kassensturz Benutzerhandbuch
 
-Version 1.3.0 · Deutsch
+Version 1.4.0 · Deutsch
 
 ## Einstieg
 
@@ -65,6 +65,14 @@ Für Depotpositionen erfasst du Käufe, Verkäufe, Stückzahlen und Kurse. Käuf
 Verknüpfe eine importierte Bankbuchung mit dem passenden Vermögensvorgang, um Doppelbuchungen zu vermeiden. Verknüpfte Bankeinträge erscheinen in keiner der beiden Ausgabenansichten. Prüfe und löse Verknüpfungen vor dem Löschen oder Rückgängigmachen betroffener Importe.
 
 Optionale Kursabfragen benötigen einen ausdrücklichen Aufruf, einen eigenen kostenlosen API-Schlüssel und die Bestätigung von EUR-Kursen. Es gibt keine automatische Abfrage. Bei Fehlern bleiben vorhandene Werte bestehen. Prognosen sind Szenarien aus eingegebenen Beständen, Zinsen und Anweisungen; sie garantieren keine Rendite und bilden nicht automatisch alle Steuern, Gebühren oder Inflationseffekte ab.
+
+## FinTS: mehrere Banken lesend anbinden
+
+Unter Bankabrufe (Android: Mehr → Bankverbindungen öffnen) legst du mehrere Bankverbindungen mit BLZ, offizieller FinTS-Adresse, Benutzer-/Kundenkennung und eigener Produktregistrierung an. Server/Local benötigt zusätzlich die exakten freigegebenen Bank-Hostnamen in FINTS_ALLOWED_HOSTS. FINTS_PRODUCT_ID ist eine optionale Servervorgabe; alternativ wird die Registrierung pro Verbindung eingetragen. Beim Abruf gibst du die Bank-PIN neu ein und bestätigst gegebenenfalls per TAN oder Bank-App. PIN/TAN werden nicht gespeichert. Banktexte bleiben in der Sprache der Bank.
+
+Angezeigt werden gebuchte Kontostände mit Bankdatum und gebuchte Umsätze für den gewählten Zeitraum, höchstens 366 Tage bis heute. Alle gelieferten SEPA-Konten einer Bank werden getrennt angezeigt. Die Bank kann weniger Historie oder bestimmte Funktionen nicht anbieten; die Produktregistrierung allein garantiert keinen Zugang. Unterstützt sind manuelle TAN, Bild-/QR-Challenges und Push-Freigaben, kein animiertes chipTAN-Flickerfeld. Zwischen Push-Prüfungen mindestens fünf Sekunden warten.
+
+Die Schnittstelle kann keine Zahlungen auslösen. Sie legt auch keine Ausgaben an: Bankabrufe sind eine getrennte Ansicht und verändern CSV-Importe oder Diagrammsummen nicht. Ein erfolgreicher Abruf ersetzt den letzten Abrufstand dieser Bank. Fehler behalten den bisherigen Stand; Änderungen/Löschung des Profils entfernen seinen Abrufstand. Demo erlaubt keine Live-Abrufe. Bankverbindungen und Abrufstände sind nicht in portablen ZIP-Sicherungen enthalten. Android ruft selbstständig auf dem Gerät ab und benötigt dafür keinen Kassensturz-Server. Die genaue Einrichtung und Grenzen stehen in docs/FINTS.md.
 
 ## Sicherungen und Datenübertragung
 
