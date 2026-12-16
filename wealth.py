@@ -219,11 +219,18 @@ def post(doc, e, today):
 def apply(doc, command, today=None):
     today = today or dt.date.today().isoformat()
     op = command['op']
+    if op == 'provider-snapshot':
+        from wealth_providers import apply
+        result=apply(doc,command,today)
+        validate(result)
+        return result
     if op == 'asset':
         old = asset(doc, command.get('id', 0))
         if command.get('id') and old is None:
             raise ValueError('Anlage wurde nicht gefunden.')
         a = deepcopy(old) if old else dict(id=next_id(doc['assets']), snapshots=[], positions=[])
+        if old and old['type']!=command['type']:
+            a.pop('provider',None)
         a.update(name=text(command['name']), type=command['type'], rate_bp=integer(command['rate_bp'], -10000, 10000), maturity=command.get('maturity', ''))
         if 'value' in command:
             date = day(command['date'])
@@ -352,7 +359,7 @@ def update(db, command):
     with closing(ledger.connect(db)) as con, con:
         con.execute('BEGIN IMMEDIATE')
         doc = load(con)
-        apply(doc, command)
+        doc=apply(doc, command)
         # Link only existing whole expense/reimbursement entries of this dataset.
         for e in doc['events']:
             signs = []

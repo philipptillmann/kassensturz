@@ -38,3 +38,5 @@
 
 !fints_api.py
 !fints_readonly.py
+
+!wealth_providers.py
