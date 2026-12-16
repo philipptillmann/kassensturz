@@ -153,7 +153,13 @@ class MainActivity : Activity() {
         when(tab) { 0->overview();1->graphs();2->transactions();3->wealthScreen();else->settings() }
         if(tab<3) button(root,L10n.t("+ Buchung")) { edit(null) }
     }
+    override fun onResume() {
+        super.onResume()
+        if(::store.isInitialized && !initialLoad && !busy && editor==null) work({store.snapshot()}) { data=it;screen() }
+    }
     private fun wealthScreen() {
+
+        button(content,L10n.t("Anbieter / Bestände")) { startActivity(Intent(this,ProviderActivity::class.java).putExtra("demo",demo)) }
         val doc=data.wealth;val summary=box(content)
         label(summary,L10n.t("Vermögensübersicht"),22f,true);label(summary,money(Wealth.total(doc)),30f,true,green)
         label(summary,("" + L10n.t("Erfasste Bestände in EUR · ") + (LocalDate.now()) + L10n.t(". Giroguthaben separat erfassen; die Buchungsliste ist kein Kontostand. Umbuchungen sind keine Ausgaben oder Einnahmen.")),14f,color=muted)
@@ -169,7 +175,7 @@ class MainActivity : Activity() {
         }
         Wealth.assets(doc).forEach { a ->
             val card=box(content);label(card,a.getString("name"),20f,true)
-            label(card,("" + (Wealth.types[a.getString("type")]) + L10n.t(" · ") + (Wealth.decimal(a.num("rate_bp"))) + L10n.t(" % p. a."))+(a.getString("maturity").takeIf { it.isNotEmpty() }?.let { ("" + L10n.t(" · bis ") + (it)) } ?: ""),14f)
+            label(card,("" + (if(a.optJSONObject("provider")?.optString("kind")=="insurance") L10n.t("Versicherung") else Wealth.types[a.getString("type")]) + L10n.t(" · ") + (Wealth.decimal(a.num("rate_bp"))) + L10n.t(" % p. a."))+(a.getString("maturity").takeIf { it.isNotEmpty() }?.let { ("" + L10n.t(" · bis ") + (it)) } ?: ""),14f)
             label(card,money(Wealth.cash(doc,a)+Wealth.holdings(a)),24f,true,green)
             label(card,("" + L10n.t("Guthaben ") + (money(Wealth.cash(doc,a))) + L10n.t(" · Positionen ") + (money(Wealth.holdings(a)))),14f)
             label(card,("" + L10n.t("Letzter Bestandswert: ") + (a.getJSONArray("snapshots").rows().maxOf { it.getString("date") })),13f,color=muted)
@@ -187,6 +193,7 @@ class MainActivity : Activity() {
                 }
             }
         }
+        Wealth.assets(doc).filter { it.has("provider") }.forEach { a -> val p=a.getJSONObject("provider");label(content,L10n.t("Letzte Anbieterübernahme: ")+a.getString("name")+" · "+p.getString("label")+" · "+p.getString("date")+" · "+p.optString("source_ref"),13f,color=muted) }
         val plans=box(content);label(plans,L10n.t("Daueraufträge"),20f,true)
         Wealth.plans(doc).forEach { p -> button(plans,("" + (p.getString("name")) + L10n.t(" · ") + (money(p.num("amount"))) + L10n.t(" · ") + (if(p.getBoolean("enabled")) L10n.t("aktiv") else L10n.t("pausiert")))) { wealthPlanDialog(p) } }
         val projection=box(content);label(projection,L10n.t("Mögliche Wertentwicklung"),20f,true)

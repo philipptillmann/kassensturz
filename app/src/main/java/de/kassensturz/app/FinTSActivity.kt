@@ -92,10 +92,18 @@ class FinTSActivity:Activity() {
             val snapshot=record.optJSONObject("snapshot")
             if(snapshot==null)label(content,t("Noch kein Abruf gespeichert.")) else {
                 label(content,t("Letzter Abruf: ")+snapshot.getString("updated_at")+" · "+snapshot.getString("start_date")+" – "+snapshot.getString("end_date"))
-                snapshot.getJSONArray("accounts").rows().forEach { account ->
+                snapshot.getJSONArray("accounts").rows().forEachIndexed { index,account ->
                     label(content,account.optString("iban").ifBlank { account.getString("account_number") })
-                    val balance=account.getJSONObject("balance")
-                    label(content,t("Gebuchter Kontostand: ")+money(balance.getString("amount"),balance.getString("currency"))+" · "+balance.getString("date"))
+                    val balance=account.optJSONObject("balance")
+                    if(balance!=null) label(content,t("Gebuchter Kontostand: ")+money(balance.getString("amount"),balance.getString("currency"))+" · "+balance.getString("date"))
+                    if(account.has("holdings")) {
+                        val values=account.getJSONArray("holdings").rows().map { p -> p.getString("name")+" · "+p.getString("isin")+"\n"+p.getString("units")+" × "+p.getString("price")+" "+p.getString("currency")+" · "+p.getString("date") }
+                        button(content,"Depotpositionen") { AlertDialog.Builder(this).setTitle(t("Depotpositionen")).setView(ListView(this).apply { adapter=ArrayAdapter(this@FinTSActivity,android.R.layout.simple_list_item_1,values) }).setPositiveButton(t("Schließen"),null).show() }
+                    }
+                    if(snapshot.optString("mode") in listOf("holdings","balance")) button(content,"In Vermögen übernehmen") {
+                        if(balance!=null && balance.optString("currency")!="EUR" || account.optJSONArray("holdings")?.rows()?.any { it.optString("currency")!="EUR" }==true) Toast.makeText(this,t("Vermögensimport unterstützt nur EUR; keine automatische Währungsumrechnung."),Toast.LENGTH_LONG).show()
+                        else startActivity(android.content.Intent(this,ProviderActivity::class.java).putExtra("fints_connection",record.getString("id")).putExtra("fints_index",index))
+                    }
                     button(content,"Umsätze") {
                         val rows=account.getJSONArray("transactions").rows().map { row ->
                             row.getString("booking_date")+" · "+money(row.getString("amount"),row.getString("currency"))+"\n"+row.getString("counterparty")+" · "+row.getString("description")
@@ -111,11 +119,13 @@ class FinTSActivity:Activity() {
     private fun edit(record:JSONObject?) {
         if(record==null && records.length()>=20) { Toast.makeText(this,t("Maximal 20 Bankverbindungen."),Toast.LENGTH_LONG).show();return }
         val form=box();val config=record?.getJSONObject("config") ?: JSONObject()
-        val fields=linkedMapOf("label" to "Name","bank_code" to "BLZ","endpoint" to "FinTS-Adresse (HTTPS)","user_id" to "Benutzerkennung","customer_id" to "Kundenkennung (optional)","product_id" to "Produktregistrierung","tan_medium" to "TAN-Medium (optional)")
+        val fields=linkedMapOf("label" to "Name","bank_code" to "BLZ","endpoint" to "FinTS-Adresse (HTTPS)","user_id" to "Benutzerkennung","customer_id" to "Kundenkennung (optional)","product_id" to "Produktregistrierung","tan_medium" to "TAN-Medium (optional)","account_number" to "Konto-/Depotnummer (optional)")
             .mapValues { (key,title)->field(form,title,config.optString(key,if(key=="product_id") preferences.getString("product_id","") ?: "" else "")) }
+        val modes=listOf("accounts","holdings","balance")
+        label(form,t("Abrufart"));val mode=Spinner(this).apply { adapter=ArrayAdapter(this@FinTSActivity,android.R.layout.simple_spinner_dropdown_item,listOf(t("Konten und Umsätze"),t("Depotbestand"),t("Vertrags-/Kontostand")));setSelection(modes.indexOf(config.optString("read_mode","accounts")).coerceAtLeast(0));form.addView(this) }
         val dialog=AlertDialog.Builder(this).setTitle(t("Bankverbindung")).setView(ScrollView(this).apply { addView(form) }).setNegativeButton(t("Abbrechen"),null).setPositiveButton(t("Speichern"),null).create()
         dialog.setOnShowListener { dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val data=JSONObject();fields.forEach { (key,input)->data.put(key,input.text.toString()) }
+            val data=JSONObject().put("read_mode",modes[mode.selectedItemPosition]);fields.forEach { (key,input)->data.put(key,input.text.toString()) }
             call("validate",data) { normalized ->
                 if(record==null)records.put(JSONObject().put("id",UUID.randomUUID().toString()).put("config",normalized))
                 else {record.put("config",normalized);record.remove("snapshot")}
@@ -127,6 +137,7 @@ class FinTSActivity:Activity() {
     private fun start(record:JSONObject) {
         val form=box();val from=field(form,"Von",LocalDate.now().minusDays(30).toString());val to=field(form,"Bis",LocalDate.now().toString());val pin=field(form,"Bank-PIN",password=true)
         val dialog=AlertDialog.Builder(this).setTitle(record.getJSONObject("config").getString("label")).setView(form).setNegativeButton(t("Abbrechen"),null).setPositiveButton(t("Abrufen"),null).create()
+        if(record.getJSONObject("config").optString("read_mode","accounts")!="accounts") {from.visibility=android.view.View.GONE;to.visibility=android.view.View.GONE}
         var accepted=false;var cancelled=false
         dialog.setOnDismissListener { pin.text.clear();if(!accepted)cancelled=true }
         dialog.setOnShowListener { dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {

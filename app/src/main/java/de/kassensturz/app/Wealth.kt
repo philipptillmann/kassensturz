@@ -115,6 +115,7 @@ object Wealth {
             "asset" -> {
                 val old=asset(d,c.optLong("id",0));require(c.optLong("id",0)==0L || old!=null) { L10n.t("Anlage fehlt.") }
                 val a=if(old==null) JSONObject().put("id",next(assets(d))).put("snapshots",JSONArray()).put("positions",JSONArray()) else JSONObject(old.toString())
+                if(old!=null && old.getString("type")!=c.getString("type")) a.remove("provider")
                 a.put("name",c.getString("name").trim()).put("type",c.getString("type")).put("rate_bp",c.num("rate_bp")).put("maturity",c.optString("maturity",""))
                 if(c.has("value")) {
                     val date=day(c.getString("date"));require(date<=today)

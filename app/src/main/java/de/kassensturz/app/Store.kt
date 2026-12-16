@@ -57,8 +57,10 @@ class Store(context: Context, val demo: Boolean) : SQLiteOpenHelper(context, if 
     private fun createWealth(db:SQLiteDatabase) { db.execSQL("CREATE TABLE IF NOT EXISTS wealth_state(id INTEGER PRIMARY KEY CHECK(id=1),data TEXT NOT NULL)") }
     private fun wealth(db:SQLiteDatabase=readableDatabase): JSONObject = db.rawQuery("SELECT data FROM wealth_state WHERE id=1",null).use { c -> if(c.moveToFirst())JSONObject(c.getString(0)) else Wealth.empty() }
     private fun putWealth(db:SQLiteDatabase, d:JSONObject) { Wealth.validate(d);db.insertWithOnConflict("wealth_state",null,values("id" to 1,"data" to d.toString()),SQLiteDatabase.CONFLICT_REPLACE) }
+    private val providerContext=context.applicationContext
     fun wealthCommand(command:JSONObject) = transaction { db ->
-        val next=Wealth.apply(wealth(db),command)
+        val current=wealth(db)
+        val next=if(command.optString("op")=="provider-snapshot") ProviderCore.call(providerContext,"apply",JSONObject().put("doc",current).put("command",command)) else Wealth.apply(current,command)
         validateWealthLinks(db,next)
         putWealth(db,next)
     }

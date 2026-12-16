@@ -7,6 +7,7 @@
         android:label="Kassensturz" android:icon="@drawable/ic_kassensturz"
         android:theme="@style/AppTheme" android:supportsRtl="true">
         <provider android:name="androidx.core.content.FileProvider" android:authorities="de.kassensturz.app.files" android:exported="false" android:grantUriPermissions="true"><meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths"/></provider>
+        <activity android:name=".ProviderActivity" android:exported="false"/>
         <activity android:name=".FinTSActivity" android:exported="false"/>
         <activity android:configChanges="orientation|screenSize|keyboardHidden" android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
