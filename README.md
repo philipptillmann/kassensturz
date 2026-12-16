@@ -624,3 +624,10 @@ Multiple bank connections with booked balances/transactions and interactive TAN
 approval, without payment functions. For Local, set FINTS_ALLOWED_HOSTS and optional
 FINTS_PRODUCT_ID in the launcher environment (or Local Compose environment).
 [Setup and storage details](docs/FINTS.md).
+
+## Wealth provider imports (1.5.0)
+
+Reviewed Smartbroker+, Wüstenrot, Alte Leipziger and Allianz CSV/document balances;
+optional FinTS securities/account-balance reads with explicit wealth adoption.
+Provider-specific live APIs remain conditional/unactivated; see
+[capabilities, import rules and official sources](docs/WEALTH_PROVIDERS.md).

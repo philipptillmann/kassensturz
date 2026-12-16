@@ -13,10 +13,14 @@ import time
 from urllib.parse import urlsplit
 
 from defusedxml import ElementTree as XML
-from fints.client import FinTS3PinTanClient, NeedTANResponse
+from fints.client import FinTS3PinTanClient, NeedTANResponse, FinTSOperations
 from fints.connection import FinTSHTTPSConnection
 from fints.exceptions import FinTSUnsupportedOperation
-from fints.formals import SupportedMessageTypes
+from fints.formals import SupportedMessageTypes, BankIdentifier
+from fints.models import SEPAAccount
+from fints.segments.depot import HKWPD5, HKWPD6
+from fints.segments.saldo import HKSAL5, HKSAL6, HKSAL7
+from fints.utils import MT535_Miniparser
 from fints.segments.statement import HKCAZ1
 import requests
 
@@ -24,22 +28,24 @@ import requests
 for name in ('fints', 'fints.connection', 'fints.client', 'fints.dialog', 'mt940', 'mt940.tags'):
     logging.getLogger(name).disabled = True
 
-ALLOWED_SEGMENTS = frozenset('HNHBK HNHBS HNVSK HNVSD HNSHK HNSHA HKIDN HKVVB HKSYN HKEND HKTAN HKSPA HKSAL HKKAZ HKCAZ'.split())
+ALLOWED_SEGMENTS = frozenset('HNHBK HNHBS HNVSK HNVSD HNSHK HNSHA HKIDN HKVVB HKSYN HKEND HKTAN HKSPA HKSAL HKKAZ HKCAZ HKWPD'.split())
 MAX_AGE = 900
 
 
 def configuration(data):
-    fields = ('label', 'bank_code', 'endpoint', 'user_id', 'customer_id', 'product_id', 'tan_medium')
+    fields = ('label', 'bank_code', 'endpoint', 'user_id', 'customer_id', 'product_id', 'tan_medium', 'read_mode', 'account_number')
     if not isinstance(data, dict) or set(data)-set(fields):
         raise ValueError('Ungültige FinTS-Einstellungen.')
     out = {}
     for key in fields:
-        value = data.get(key, '')
+        value = data.get(key, 'accounts' if key=='read_mode' else '')
         if not isinstance(value, str) or len(value) > (500 if key == 'endpoint' else 120):
             raise ValueError('Ungültige FinTS-Einstellungen.')
         out[key] = value.strip()
     if not out['label'] or not out['user_id'] or not re.fullmatch(r'\d{8}', out['bank_code']):
         raise ValueError('Name, achtstellige BLZ und Benutzerkennung sind erforderlich.')
+    if out['read_mode'] not in ('accounts','holdings','balance') or out['account_number'] and not re.fullmatch(r'[A-Za-z0-9]{1,34}',out['account_number']):
+        raise ValueError('Abrufart oder Konto-/Depotnummer ist ungültig.')
     parsed = urlsplit(out['endpoint'])
     if (parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password or
             parsed.port not in (None, 443) or parsed.fragment or parsed.query or
@@ -93,13 +99,33 @@ class ReadConnection(FinTSHTTPSConnection):
             raise ValueError('FinTS-Abruf ist zu groß. Bitte kürzeren Zeitraum wählen.')
         # Inspect recursively, including signed/encrypted envelope containers.
         if any(segment.header.type not in ALLOWED_SEGMENTS or
-               segment.header.type == 'HKTAN' and getattr(segment, 'segment_type', None) not in (None, '', 'HKIDN', 'HKSPA', 'HKSAL', 'HKKAZ', 'HKCAZ')
+               segment.header.type == 'HKTAN' and getattr(segment, 'segment_type', None) not in (None, '', 'HKIDN', 'HKSPA', 'HKSAL', 'HKKAZ', 'HKCAZ', 'HKWPD')
                for segment in message.find_segments()):
             raise ValueError('FinTS erlaubt hier ausschließlich lesende Geschäftsvorfälle.')
         return super().send(message)
 
 
 class ReaderClient(FinTS3PinTanClient):
+    def get_balance(self, account):
+        # Upstream KTI1 conversion omits national account identifiers without IBAN.
+        with self._get_dialog() as dialog:
+            command=self._find_highest_supported_command(HKSAL5,HKSAL6,HKSAL7)
+            account_type=command._fields['account'].type
+            target=account_type.from_sepa_account(account)
+            if not account.iban and 'bank_identifier' in target._fields:
+                target.account_number=account.accountnumber
+                target.subaccount_number=account.subaccount
+                target.bank_identifier=BankIdentifier('280',account.blz)
+            return self._send_with_possible_retry(dialog,command(account=target,all_accounts=False),self._get_balance)
+
+    def get_holdings(self, account):
+        # Parse in the touchdown response processor, so TAN continuation also parses MT535.
+        with self._get_dialog() as dialog:
+            command=self._find_highest_supported_command(HKWPD5,HKWPD6)
+            return self._fetch_with_touchdowns(dialog,
+                lambda touchdown:command(account=command._fields['account'].type.from_sepa_account(account),touchdown_point=touchdown),
+                parse_holdings_responses,'HIWPD')
+
     def get_transactions_xml(self, account, start_date=None, end_date=None):
         # Upstream 4.2 advertises only legacy CAMT .02. Also accept modern .08.
         with self._get_dialog() as dialog:
@@ -113,9 +139,49 @@ class ReaderClient(FinTS3PinTanClient):
                 self._response_handler_get_transactions_xml, 'HICAZ')
 
 
+def parse_holdings_responses(responses):
+    positions=[]
+    parser=MT535_Miniparser()
+    for response in responses:
+        raw=response.holdings.decode('iso-8859-1') if isinstance(response.holdings,bytes) else response.holdings
+        clauses=[];current=''
+        for line in str(raw).splitlines():
+            if line.startswith(':'):
+                if current:clauses.append(current)
+                current=line
+            elif line.startswith('-'):
+                if current:clauses.append(current)
+                current=''
+            elif current:
+                current+='|'+line
+        if current:clauses.append(current)
+        if sum(c==':16R:FIN' for c in clauses)!=sum(c==':16S:FIN' for c in clauses):
+            raise ValueError('Unvollständige Depotaufstellung.')
+        sections=parser.grab_financial_instrument_segments(clauses)
+        for section in sections:
+            item={}
+            for clause in section:
+                if clause.startswith(':35B:ISIN '):
+                    parts=clause[len(':35B:ISIN '):].split('|')
+                    item['isin']=parts[0].strip();item['name']=parts[-1].strip() if len(parts)>1 else parts[0].strip()
+                match=re.fullmatch(r':93B::AGGR//UNIT/(\d+),(\d*)',clause)
+                if match:item['units']=str(Decimal(match[1]+'.'+(match[2] or '0')))
+                match=re.fullmatch(r':90B::MRKT//ACTU/([A-Z]{3})(\d+),(\d*)',clause)
+                if match:item.update(currency=match[1],price=str(Decimal(match[2]+'.'+(match[3] or '0'))))
+                match=re.fullmatch(r':98A::PRIC//(\d{8})',clause)
+                if match:item['date']=dt.datetime.strptime(match[1],'%Y%m%d').date().isoformat()
+                match=re.fullmatch(r':19A::HOLD//([A-Z]{3})(\d+),(\d*)',clause)
+                if match:item.update(value_currency=match[1],market_value=str(Decimal(match[2]+'.'+(match[3] or '0'))))
+            if not all(key in item for key in ('isin','name','units','currency','price','date')) or item.get('value_currency',item['currency'])!=item['currency']:
+                raise ValueError('Depotnotierung unvollständig, nominal oder währungsübergreifend. Bitte geprüften Dateiimport verwenden.')
+            positions.append(item)
+            if len(positions)>1000:raise ValueError('Zu viele Depotpositionen.')
+    return positions
+
+
 def client_for(config, pin):
     client = ReaderClient(config['bank_code'], config['user_id'], pin, config['endpoint'],
-        customer_id=config['customer_id'] or None, product_id=config['product_id'], product_version='1.4.0')
+        customer_id=config['customer_id'] or None, product_id=config['product_id'], product_version='1.5.0')
     client.connection.session.close()
     client.connection = ReadConnection(config['endpoint'])
     return client
@@ -261,6 +327,36 @@ class Job:
             result = client.send_tan(result, self.ask(challenge))
         return result
 
+    def read_wealth(self, client, config):
+        info=client.get_information()
+        op=FinTSOperations.GET_HOLDINGS if config['read_mode']=='holdings' else FinTSOperations.GET_BALANCE
+        candidates=info.get('accounts',[])
+        wanted=config['account_number']
+        if wanted:
+            chosen=[a for a in candidates if wanted in (a.get('account_number'),a.get('iban'))]
+            if not chosen:chosen=[dict(account_number=wanted,iban='',subaccount_number='',product_name='')]
+        else:
+            chosen=[a for a in candidates if a.get('supported_operations',{}).get(op)]
+        if not 1<=len(chosen)<=20:
+            raise ValueError('Keine passenden FinTS-Bestände. Gegebenenfalls Konto-/Depotnummer angeben oder Dateiimport verwenden.')
+        result=[]
+        for data in chosen:
+            self.check()
+            identifier=data.get('bank_identifier')
+            bank_code=getattr(identifier,'bank_code',None) or config['bank_code']
+            account=SEPAAccount(data.get('iban') or '',data.get('bic') or '',data['account_number'],data.get('subaccount_number') or '',bank_code)
+            item=dict(iban=account.iban,account_number=account.accountnumber,product_name=data.get('product_name') or '',transactions=[])
+            if config['read_mode']=='holdings':
+                holdings=self.finish_tan(client,client.get_holdings(account))
+                if not isinstance(holdings,list) or len(holdings)>1000:raise ValueError('Ungültiger Depotbestand.')
+                item.update(holdings=holdings,balance=None)
+            else:
+                balance=self.finish_tan(client,client.get_balance(account))
+                if balance is None:raise ValueError('Kein gebuchter Kontostand verfügbar.')
+                item.update(balance=dict(amount=number(balance.amount.amount),currency=currency_code(balance.amount.currency),date=date_text(balance.date)))
+            result.append(item)
+        return result
+
     def run(self, config, pin, start, end, factory, save):
         client = None
         try:
@@ -276,27 +372,30 @@ class Job:
             with client:
                 if client.init_tan_response:
                     self.finish_tan(client, client.init_tan_response)
-                accounts = self.finish_tan(client, client.get_sepa_accounts())
-                if not 1 <= len(accounts) <= 20:
-                    raise ValueError('Keine Konten oder zu viele Konten erhalten.')
-                result = []
-                for account in accounts:
-                    self.check()
-                    balance = self.finish_tan(client, client.get_balance(account))
-                    if balance is None:
-                        raise ValueError('Kein gebuchter Kontostand verfügbar.')
-                    try:
-                        transactions = self.finish_tan(client, client.get_transactions(account, start_date=start, end_date=end, include_pending=False))
-                        rows = mt_rows(transactions, balance.amount.currency)
-                    except FinTSUnsupportedOperation:
-                        booked, _pending = self.finish_tan(client, client.get_transactions_xml(account, start_date=start, end_date=end))
-                        rows = camt_rows(booked)
-                    rows = [r for r in rows if start.isoformat() <= r['booking_date'] <= end.isoformat()]
-                    if sum(len(a['transactions']) for a in result) + len(rows) > 10000:
-                        raise ValueError('Zu viele Umsätze. Bitte einen kürzeren Zeitraum wählen.')
-                    result.append(dict(iban=account.iban, bic=account.bic, account_number=account.accountnumber,
-                        balance=dict(amount=number(balance.amount.amount), currency=currency_code(balance.amount.currency), date=date_text(balance.date)), transactions=rows))
-            snapshot = dict(updated_at=dt.datetime.now(dt.timezone.utc).isoformat(), start_date=start.isoformat(), end_date=end.isoformat(), accounts=result)
+                if config['read_mode']=='accounts':
+                    accounts = self.finish_tan(client, client.get_sepa_accounts())
+                    if not 1 <= len(accounts) <= 20:
+                        raise ValueError('Keine Konten oder zu viele Konten erhalten.')
+                    result = []
+                    for account in accounts:
+                        self.check()
+                        balance = self.finish_tan(client, client.get_balance(account))
+                        if balance is None:
+                            raise ValueError('Kein gebuchter Kontostand verfügbar.')
+                        try:
+                            transactions = self.finish_tan(client, client.get_transactions(account, start_date=start, end_date=end, include_pending=False))
+                            rows = mt_rows(transactions, balance.amount.currency)
+                        except FinTSUnsupportedOperation:
+                            booked, _pending = self.finish_tan(client, client.get_transactions_xml(account, start_date=start, end_date=end))
+                            rows = camt_rows(booked)
+                        rows = [r for r in rows if start.isoformat() <= r['booking_date'] <= end.isoformat()]
+                        if sum(len(a['transactions']) for a in result) + len(rows) > 10000:
+                            raise ValueError('Zu viele Umsätze. Bitte einen kürzeren Zeitraum wählen.')
+                        result.append(dict(iban=account.iban, bic=account.bic, account_number=account.accountnumber,
+                            balance=dict(amount=number(balance.amount.amount), currency=currency_code(balance.amount.currency), date=date_text(balance.date)), transactions=rows))
+                else:
+                    result=self.read_wealth(client,config)
+            snapshot = dict(mode=config['read_mode'],as_of=dt.date.today().isoformat(),updated_at=dt.datetime.now(dt.timezone.utc).isoformat(), start_date=start.isoformat(), end_date=end.isoformat(), accounts=result)
             if len(json.dumps(snapshot).encode('utf-8')) > 8_000_000:
                 raise ValueError('FinTS-Abruf ist zu groß. Bitte kürzeren Zeitraum wählen.')
             with self.condition:

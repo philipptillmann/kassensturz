@@ -370,12 +370,67 @@ def create_app(password=None, public_url=None):
     def index():
         return send_from_directory(ledger.ROOT / 'static', 'index.html')
 
+    @web.get('/wealth-providers.js')
     @web.get('/fints.js')
     @web.get('/app.js')
     @web.get('/charts.js')
     @web.get('/wealth.js')
     def javascript():
         return send_from_directory(ledger.ROOT / 'static', request.path[1:])
+
+    @web.get('/api/wealth-providers')
+    def provider_catalogue():
+        from wealth_providers import catalogue
+        return jsonify(providers=catalogue())
+
+    @web.post('/api/wealth-provider-preview')
+    def provider_preview():
+        from wealth_providers import preview
+        data=request.get_json()
+        if not isinstance(data,dict):
+            raise ValueError('JSON-Objekt erwartet.')
+        if data.get('source')=='fints':
+            if g.dataset!='private':
+                raise ValueError('Live-Bankabrufe sind im Demo-Datensatz deaktiviert.')
+            with data_connect() as con:
+                row=con.execute('SELECT snapshot FROM fints_connections WHERE id=?',(data['connection_id'],)).fetchone()
+            if row is None or not row['snapshot']:
+                raise ValueError('Kein gespeicherter Anbieterbestand vorhanden.')
+            snapshot=json.loads(row['snapshot'])
+            index=data['account_index']
+            if type(index) is not int or not 0<=index<len(snapshot['accounts']):
+                raise ValueError('Ungültige Kontoauswahl.')
+            account=snapshot['accounts'][index]
+            if snapshot.get('mode')=='holdings':
+                data.update(kind='brokerage',valuation='holdings',holdings=account['holdings'],date=snapshot['as_of'],currency='EUR')
+            elif snapshot.get('mode')=='balance':
+                balance=account['balance']
+                data.update(kind='building',valuation='balance',value=balance['amount'],date=balance['date'],decimal='en',currency=balance['currency'])
+            else:
+                raise ValueError('Zuerst einen Depot- oder Vertragsbestand abrufen.')
+            data.update(provider='bank',source_ref=account['account_number'])
+        with data_connect() as con:
+            doc=wealth.load(con)
+        result=preview(doc,data)
+        wealth.validate(wealth.apply(doc,result['command']))
+        return jsonify(result)
+
+    @web.post('/api/wealth-provider-headers')
+    def provider_headers():
+        from wealth_providers import table
+        data=request.get_json()
+        if not isinstance(data,dict):
+            raise ValueError('JSON-Objekt erwartet.')
+        headers,rows=table(data.get('csv'),data.get('delimiter',';'))
+        return jsonify(headers=headers,count=len(rows))
+
+    @web.post('/api/wealth-provider-document')
+    def provider_document():
+        from receipts import recognize_text
+        text=recognize_text(request.get_json()['image'])
+        if len(text)>50000:
+            raise ValueError('Dokumententext ist zu lang. Bitte weniger Seiten auswählen.')
+        return jsonify(text=text)
 
     @web.get('/api/data')
     def data():

@@ -1,6 +1,6 @@
 # Kassensturz user manual
 
-Version 1.4.0 · English
+Version 1.5.0 · English
 
 ## Getting started
 
@@ -73,6 +73,14 @@ Open Bank downloads (Android: More → Open bank connections) to create profiles
 The view shows separate SEPA accounts, booked balances with their own bank dates and booked transactions for a chosen period, up to 366 days through today. A bank may provide less history or restrict FinTS functionality; product registration alone does not grant access. Manual TAN, image/QR challenges and push approval are supported; animated chipTAN flicker is not implemented. Wait five seconds between push status checks.
 
 The integration cannot initiate payments or create expenses: bank downloads are a separate view and do not change CSV imports or expense charts. A successful download replaces the bank's cached snapshot; errors preserve it, while editing/deleting the profile clears it. Demo disables live access. Bank profiles and cached downloads are excluded from portable ZIP backups. Android downloads on-device without a Kassensturz server. Setup and limitations are documented in docs/FINTS.md.
+
+## Brokerage, building-savings and insurance providers
+
+Wealth → Providers / balances includes Smartbroker+, Wüstenrot, Alte Leipziger and Allianz through reviewed file/document import. This does not activate a provider API or portal login. Smartbroker advertises EUR 29.90/month API access (included for VIP); no subscription was activated. Generic FinTS can download holdings or balances where the bank supports them: choose the download type under Bank downloads and then Import into wealth.
+
+Map CSV columns/number format or select a PDF/image for local OCR text review. Explicitly verify the date and value. Use actual building-savings cash or current insurance surrender/contract value, never insured/target sums or maturity forecasts. Confirm the preview before applying. Securities holdings are replaced, existing settlement cash retained, and no trading order or expense is created. Duplicate imports do not double count; stale previews/dates are rejected. EUR only, up to 100 positions. Keep original documents separately.
+
+Accepted values and provider provenance are included in financial wealth backups. Insurance values retain compatibility through the other-asset model with insurance metadata. See docs/WEALTH_PROVIDERS.md for setup/examples and issue #98 for unavailable direct provider connectors.
 
 ## Backups and moving data
 

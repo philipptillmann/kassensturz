@@ -1,6 +1,6 @@
 # Kassensturz Benutzerhandbuch
 
-Version 1.4.0 · Deutsch
+Version 1.5.0 · Deutsch
 
 ## Einstieg
 
@@ -73,6 +73,14 @@ Unter Bankabrufe (Android: Mehr → Bankverbindungen öffnen) legst du mehrere B
 Angezeigt werden gebuchte Kontostände mit Bankdatum und gebuchte Umsätze für den gewählten Zeitraum, höchstens 366 Tage bis heute. Alle gelieferten SEPA-Konten einer Bank werden getrennt angezeigt. Die Bank kann weniger Historie oder bestimmte Funktionen nicht anbieten; die Produktregistrierung allein garantiert keinen Zugang. Unterstützt sind manuelle TAN, Bild-/QR-Challenges und Push-Freigaben, kein animiertes chipTAN-Flickerfeld. Zwischen Push-Prüfungen mindestens fünf Sekunden warten.
 
 Die Schnittstelle kann keine Zahlungen auslösen. Sie legt auch keine Ausgaben an: Bankabrufe sind eine getrennte Ansicht und verändern CSV-Importe oder Diagrammsummen nicht. Ein erfolgreicher Abruf ersetzt den letzten Abrufstand dieser Bank. Fehler behalten den bisherigen Stand; Änderungen/Löschung des Profils entfernen seinen Abrufstand. Demo erlaubt keine Live-Abrufe. Bankverbindungen und Abrufstände sind nicht in portablen ZIP-Sicherungen enthalten. Android ruft selbstständig auf dem Gerät ab und benötigt dafür keinen Kassensturz-Server. Die genaue Einrichtung und Grenzen stehen in docs/FINTS.md.
+
+## Anbieter für Depot, Bausparen und Versicherungen
+
+Unter Vermögen → Anbieter / Bestände sind Smartbroker+, Wüstenrot, Alte Leipziger und Allianz auswählbar. Ihre Datei-/Dokumentenübernahme ist verfügbar; ein automatischer Portal-/API-Login ist damit nicht verbunden. Smartbroker nennt für seine API 29,90 € monatlich (für VIP enthalten); ein kostenpflichtiger Direktabruf wurde nicht aktiviert. Die generische FinTS-Anbindung kann Depotbestände oder reine Kontostände abrufen, wenn die Bank die Geschäftsvorfälle bereitstellt. Unter Bankabrufe die Abrufart wählen und danach In Vermögen übernehmen.
+
+CSV-Spalten und Zahlenformat zuordnen oder ein PDF/Bild zur lokalen Texterkennung auswählen. Stichtag und Wert ausdrücklich prüfen. Bei Bausparen nur aktuelles Guthaben, bei Versicherungen nur aktuellen Rückkaufs-/Vertragswert erfassen; keine Versicherungs-/Bausparsumme oder Ablaufprognose. Eine Bestandsvorschau erfordert deine Bestätigung. Sie ersetzt Depotpositionen, erhält vorhandenes Verrechnungsguthaben und erzeugt keine Handelsorder oder Ausgabenbuchung. Wiederholungen zählen nicht doppelt; veraltete oder zwischenzeitlich geänderte Bestände werden abgelehnt. Nur EUR, bis 100 Depotpositionen. Originale Dokumente separat behalten.
+
+Übernommene Werte und Anbieterkennzeichnungen werden mit der Vermögensübersicht gesichert. Versicherungswerte bleiben kompatibel als sonstige Anlage mit Versicherungskennzeichnung. Einrichtung, Beispiele und offene Direktanbindungen stehen in docs/WEALTH_PROVIDERS.md; noch fehlende Anbieter-APIs sind in Issue #98 dokumentiert.
 
 ## Sicherungen und Datenübertragung
 
