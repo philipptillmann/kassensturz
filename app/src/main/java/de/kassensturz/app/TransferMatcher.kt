@@ -15,7 +15,8 @@ object TransferMatcher {
         }.filter { it !in ignoredSet }
     }
     fun automatic(entries: List<Entry>, accounts: List<Account>, links: List<Transfer>, ignored: List<Transfer> = emptyList()): List<Transfer> {
-        val candidates=candidates(entries,accounts,links,ignored);val out=candidates.groupingBy { it.outgoing }.eachCount();val incoming=candidates.groupingBy { it.incoming }.eachCount()
+        val automaticEntries=entries.filter { it.importKey?.startsWith("bank-adoption:")!=true }
+        val candidates=candidates(automaticEntries,accounts,links,ignored);val out=candidates.groupingBy { it.outgoing }.eachCount();val incoming=candidates.groupingBy { it.incoming }.eachCount()
         val tx=entries.associateBy { it.id };val settings=accounts.associateBy { it.name }
         val keyword=Regex("umbuchung|kontoübertrag|kontouebertrag|übertrag|uebertrag|eigenüberweisung|eigenueberweisung",RegexOption.IGNORE_CASE)
         fun mentions(e:Entry,iban:String)=iban.isNotEmpty() && (e.counterparty==iban || e.merchant.replace(Regex("\\s"),"").uppercase(java.util.Locale.ROOT).contains(iban))

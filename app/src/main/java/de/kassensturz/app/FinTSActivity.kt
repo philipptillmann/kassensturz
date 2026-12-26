@@ -79,7 +79,8 @@ class FinTSActivity:Activity() {
         scroll.setOnApplyWindowInsetsListener { view,insets -> view.setPadding(insets.systemWindowInsetLeft,insets.systemWindowInsetTop,insets.systemWindowInsetRight,insets.systemWindowInsetBottom);insets }
         button(content,"Zurück") { finish() }
         label(content,t("Bankabrufe"));label(content,t("Nur Kontostände und gebuchte Umsätze. Keine Überweisungen oder Zahlungsaufträge. Die PIN wird nicht gespeichert."))
-        label(content,t("Bankabrufe sind eine getrennte Ansicht: keine automatische Übernahme als Ausgaben. Profile und Abrufstände sind nicht in ZIP-Sicherungen enthalten."))
+        label(content,t("Abrufen verändert die Übersicht nicht. Umsätze können nach Prüfung separat übernommen werden. Profile und Abrufstände sind nicht in ZIP-Sicherungen enthalten."))
+        button(content,"Übernahmeverlauf") { startActivity(android.content.Intent(this,BankAdoptionActivity::class.java).putExtra("history",true)) }
         button(content,"Bankverbindung hinzufügen") { if(jobId==null) edit(null) }
         records.rows().forEach { record ->
             val config=record.getJSONObject("config");label(content,config.getString("label"));label(content,config.getString("bank_code")+" · "+config.getString("endpoint"))
@@ -103,6 +104,9 @@ class FinTSActivity:Activity() {
                     if(snapshot.optString("mode") in listOf("holdings","balance")) button(content,"In Vermögen übernehmen") {
                         if(balance!=null && balance.optString("currency")!="EUR" || account.optJSONArray("holdings")?.rows()?.any { it.optString("currency")!="EUR" }==true) Toast.makeText(this,t("Vermögensimport unterstützt nur EUR; keine automatische Währungsumrechnung."),Toast.LENGTH_LONG).show()
                         else startActivity(android.content.Intent(this,ProviderActivity::class.java).putExtra("fints_connection",record.getString("id")).putExtra("fints_index",index))
+                    }
+                    if(snapshot.optString("mode","accounts")=="accounts") button(content,"Umsätze übernehmen") {
+                        startActivity(android.content.Intent(this,BankAdoptionActivity::class.java).putExtra("connection",record.getString("id")).putExtra("account_index",index))
                     }
                     button(content,"Umsätze") {
                         val rows=account.getJSONArray("transactions").rows().map { row ->

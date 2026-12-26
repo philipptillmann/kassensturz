@@ -50,6 +50,8 @@ Bank den gewünschten Abruf erlaubt. Maßgeblich sind deren aktuelle FinTS-Angab
    gebuchte Umsätze. Der Abrufzeitpunkt ist separat sichtbar. Vorgemerkte Umsätze
    und Kreditlinien werden nicht als gebuchte Beträge dargestellt.
 
+Die ausdrücklich bestätigte Umsatzübernahme und ihr Rücknahmeverlauf sind in [BANK_ADOPTION.md](BANK_ADOPTION.md) beschrieben. Der reine Abruf bleibt davon getrennt.
+
 Es gibt keine automatischen Hintergrundabrufe. Ein neuer Abruf ersetzt nur den
 letzten lokalen Abrufstand dieser Bank; er legt keine Kassensturz-Ausgaben an und
 verändert keine CSV-Importe, Kategorien, Gruppen oder Diagrammsummen. Dadurch
@@ -124,6 +126,8 @@ approval**; wait at least five seconds between push status checks. Image/QR
 challenges are supported; animated chipTAN flicker is not implemented. Bank-supplied
 messages remain in the bank's own language. FinTS capabilities, available history
 and authentication depend on each institution.
+
+Explicit reviewed adoption and Undo are described in [BANK_ADOPTION.md](BANK_ADOPTION.md). Downloading alone remains separate.
 
 Each successful read replaces that bank's last cached download. It never imports
 expenses, changes CSV entries or affects expense totals. Bank debits are negative,

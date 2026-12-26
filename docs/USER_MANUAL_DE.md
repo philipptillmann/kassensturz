@@ -1,6 +1,6 @@
 # Kassensturz Benutzerhandbuch
 
-Version 1.5.0 · Deutsch
+Version 1.6.0 · Deutsch
 
 ## Einstieg
 
@@ -72,7 +72,13 @@ Unter Bankabrufe (Android: Mehr → Bankverbindungen öffnen) legst du mehrere B
 
 Angezeigt werden gebuchte Kontostände mit Bankdatum und gebuchte Umsätze für den gewählten Zeitraum, höchstens 366 Tage bis heute. Alle gelieferten SEPA-Konten einer Bank werden getrennt angezeigt. Die Bank kann weniger Historie oder bestimmte Funktionen nicht anbieten; die Produktregistrierung allein garantiert keinen Zugang. Unterstützt sind manuelle TAN, Bild-/QR-Challenges und Push-Freigaben, kein animiertes chipTAN-Flickerfeld. Zwischen Push-Prüfungen mindestens fünf Sekunden warten.
 
-Die Schnittstelle kann keine Zahlungen auslösen. Sie legt auch keine Ausgaben an: Bankabrufe sind eine getrennte Ansicht und verändern CSV-Importe oder Diagrammsummen nicht. Ein erfolgreicher Abruf ersetzt den letzten Abrufstand dieser Bank. Fehler behalten den bisherigen Stand; Änderungen/Löschung des Profils entfernen seinen Abrufstand. Demo erlaubt keine Live-Abrufe. Bankverbindungen und Abrufstände sind nicht in portablen ZIP-Sicherungen enthalten. Android ruft selbstständig auf dem Gerät ab und benötigt dafür keinen Kassensturz-Server. Die genaue Einrichtung und Grenzen stehen in docs/FINTS.md.
+Die Schnittstelle kann keine Zahlungen auslösen. Der reine Abruf legt keine Ausgaben an; erst eine ausdrücklich bestätigte Umsatzübernahme verändert die Übersicht. Ein erfolgreicher Abruf ersetzt den letzten Abrufstand dieser Bank. Fehler behalten den bisherigen Stand; Änderungen/Löschung des Profils entfernen seinen Abrufstand. Demo erlaubt keine Live-Abrufe. Bankverbindungen und Abrufstände sind nicht in portablen ZIP-Sicherungen enthalten. Android ruft selbstständig auf dem Gerät ab und benötigt dafür keinen Kassensturz-Server. Die genaue Einrichtung und Grenzen stehen in docs/FINTS.md.
+
+## Bankumsätze übernehmen und rückgängig machen
+
+Unter Bankabrufe am betreffenden Konto Umsätze übernehmen wählen und das Konto einem Bank-Zahlungsmittel zuordnen. Neue, bekannte und unklare Umsätze prüfen, Händlertext, Kategorie und Notizen bearbeiten und Gutschriften ausdrücklich einordnen. Mögliche CSV-/manuelle Treffer bewusst zuordnen oder überspringen. Eigene Umbuchungen mit früher übernommenen Gegenbuchungen verbinden; beide bleiben einzeln erhalten und sind effektiv neutral. Erst Geprüfte Umsätze übernehmen schreibt in die Übersicht. Unterstützt sind EUR und gebuchte Umsätze, keine Hintergrundimporte.
+
+Im Übernahmeverlauf hat jeder bestätigte Vorgang eine eigene Rückgängig-Aktion. Sie entfernt dessen neue Buchungen und stellt vorherige Texte, Notizen und Umbuchungszuordnungen wieder her. Unabhängige Einträge bleiben erhalten; spätere Änderungen an betroffenen Einträgen oder abhängige Übernahmen blockieren eine Rücknahme. Die vollständige ZIP-Sicherung bewahrt diesen Verlauf ab Format 4. Einzelheiten stehen in docs/BANK_ADOPTION.md.
 
 ## Anbieter für Depot, Bausparen und Versicherungen
 
@@ -88,7 +94,7 @@ Die vollständige ZIP-Sicherung enthält den ausgewählten Datensatz mit Buchung
 
 Bewahre private Sicherungen außerhalb von GitHub auf. Portable ZIP-Dateien enthalten unverschlüsselte Finanzdaten, auch bei verschlüsselter Server-Datenbank. Speichere sie sicher und halte getrennte Kopien vor. Eine Wiederherstellung prüft das Archiv und ersetzt nach Bestätigung den ausgewählten Datensatz einschließlich bisheriger Belege und Rückgängig-Historie. Prüfe vorher den Datensatz.
 
-Die Sicherungsformate 1 und 2 decken ältere Daten ab; vereinbarte Beiträge benötigen Format 3. Ältere App-Versionen können neue Formate ablehnen. Aktualisiere das Ziel vor dem Wiederherstellen und sichere Daten vor Tests zwischen Installationen. Android und Server sind unabhängig; Server-Importhistorie bleibt nicht bei jeder Übertragung über Android-Sicherungen erhalten.
+Die Sicherungsformate 1 und 2 decken ältere Daten ab; vereinbarte Beiträge benötigen Format 3. Bankübernahmehistorie und Quellkennungen benötigen Format 4. Ältere App-Versionen können neue Formate ablehnen. Aktualisiere das Ziel vor dem Wiederherstellen und sichere Daten vor Tests zwischen Installationen. Android und Server sind unabhängig; Bankübernahmehistorie bleibt im Format 4 erhalten; Live-Bankprofile und der getrennte CSV-Rücknahmeverlauf sind ausgeschlossen.
 
 ## iPhone-Kurzbefehle-API — nur Server
 

@@ -216,7 +216,9 @@ def mt_rows(rows, currency):
         result.append(dict(date=date_text(data['date']), booking_date=date_text(data.get('entry_date') or data['date']),
             amount=number(amount.amount), currency=currency_code(amount.currency or currency),
             description=str(data.get('purpose') or data.get('transaction_details') or '')[:4000],
-            counterparty=str(data.get('applicant_name') or '')[:250]))
+            counterparty=str(data.get('applicant_name') or '')[:250],
+            counterparty_iban=str(data.get('applicant_iban') or data.get('gvc_applicant_iban') or '')[:42],
+            bank_reference=str(data.get('bank_reference') or '')[:250]))
     return result
 
 
@@ -245,8 +247,13 @@ def camt_rows(streams):
             # Keep one bank entry intact; don't duplicate its amount for batch details.
             notes = [n.text for n in entry.findall('.//{*}Ustrd') if n.text]
             names = [n.text for n in entry.findall('.//{*}RltdPties//{*}Nm') if n.text]
+            party = 'CdtrAcct' if direction == 'DBIT' else 'DbtrAcct'
+            ibans = {n.text for n in entry.findall('.//{*}RltdPties/{*}'+party+'/{*}Id/{*}IBAN') if n.text}
+            # Entry-level references only: detail-level IDs may belong to a batched payment.
+            reference = text(entry, '{*}AcctSvcrRef')
             result.append(dict(date=date_text(date), booking_date=date_text(date), amount=number(Decimal(amount.text)*sign),
-                currency=currency_code(amount.attrib['Ccy']), description=' · '.join(notes)[:4000], counterparty=' · '.join(names)[:250]))
+                currency=currency_code(amount.attrib['Ccy']), description=' · '.join(notes)[:4000], counterparty=' · '.join(names)[:250],
+                counterparty_iban=next(iter(ibans))[:42] if len(ibans)==1 else '', bank_reference=reference[:250]))
     return result
 
 

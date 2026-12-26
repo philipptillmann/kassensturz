@@ -28,7 +28,7 @@ data class BackupSummary(val entries: Int, val receipts: Int, val dataset: Strin
 
 data class Snapshot(val entries: List<Entry>, val categories: List<String>, val payments: List<String>, val accounts: List<Account>, val transfers: List<Transfer>, val ignored: List<Transfer> = emptyList(), val paymentTypes: Map<String,String> = emptyMap(), val wealth: JSONObject = Wealth.empty())
 
-class Store(context: Context, val demo: Boolean) : SQLiteOpenHelper(context, if (demo) "demo.sqlite3" else "private.sqlite3", null, 6) {
+class Store(context: Context, val demo: Boolean) : SQLiteOpenHelper(context, if (demo) "demo.sqlite3" else "private.sqlite3", null, 7) {
     override fun onConfigure(db: SQLiteDatabase) { db.setForeignKeyConstraintsEnabled(true) }
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE categories(name TEXT PRIMARY KEY NOT NULL)")
@@ -36,17 +36,22 @@ class Store(context: Context, val demo: Boolean) : SQLiteOpenHelper(context, if 
         db.execSQL("CREATE TABLE entries(id INTEGER PRIMARY KEY AUTOINCREMENT,date TEXT NOT NULL,merchant TEXT NOT NULL,amount INTEGER NOT NULL,category TEXT NOT NULL REFERENCES categories(name) ON UPDATE CASCADE,payment TEXT NOT NULL,kind TEXT NOT NULL,notes TEXT NOT NULL,group_name TEXT NOT NULL,parts TEXT NOT NULL,counterparty TEXT NOT NULL,import_key TEXT UNIQUE,expected_contribution INTEGER)")
         db.execSQL("CREATE TABLE receipts(entry_id INTEGER PRIMARY KEY REFERENCES entries(id) ON DELETE CASCADE,image BLOB NOT NULL)")
         db.execSQL("CREATE TABLE accounts(name TEXT PRIMARY KEY REFERENCES payments(name),share INTEGER NOT NULL,share_income INTEGER NOT NULL,iban TEXT NOT NULL)")
-        db.execSQL("CREATE TABLE transfers(outgoing INTEGER PRIMARY KEY REFERENCES entries(id) ON DELETE CASCADE,incoming INTEGER UNIQUE REFERENCES entries(id) ON DELETE CASCADE)")
+        db.execSQL("CREATE TABLE transfers(outgoing INTEGER PRIMARY KEY REFERENCES entries(id) ON DELETE CASCADE,incoming INTEGER UNIQUE REFERENCES entries(id) ON DELETE CASCADE,manual INTEGER NOT NULL DEFAULT 1)")
         db.execSQL("CREATE TABLE ignored(outgoing INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,incoming INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,PRIMARY KEY(outgoing,incoming))")
         createCsvUndo(db)
         createPaymentTypes(db)
         createWealth(db)
+        createBankAdoption(db)
         listOf("Unkategorisiert","Lebensmittel","Wohnen","Mobilität","Freizeit","Ausgehen","Shopping","Gesundheit","Gehalt","Geschenke","Sonstige Einnahmen").forEach { db.insertOrThrow("categories",null,values("name" to it)) }
         listOf("Bar","PayPal","Bankkarte").forEach { db.insertOrThrow("payments",null,values("name" to it)) }
         if (demo) seed(db)
     }
     override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
-        require(old >= 1 && new <= 6) { ("" + L10n.t("Unbekannte Datenbankversion ") + (old) + L10n.t(" → ") + (new)) }
+        require(old >= 1 && new <= 7) { ("" + L10n.t("Unbekannte Datenbankversion ") + (old) + L10n.t(" → ") + (new)) }
+        if(old < 7) {
+            createBankAdoption(db)
+            db.execSQL("ALTER TABLE transfers ADD COLUMN manual INTEGER NOT NULL DEFAULT 1")
+        }
         if(old < 5) createWealth(db)
         if(old < 6 && !db.rawQuery("PRAGMA table_info(entries)",null).use { c -> var found=false;while(c.moveToNext()) { if(c.getString(1)=="expected_contribution")found=true };found }) db.execSQL("ALTER TABLE entries ADD COLUMN expected_contribution INTEGER")
         if(old < 4) createPaymentTypes(db)
@@ -196,7 +201,9 @@ class Store(context: Context, val demo: Boolean) : SQLiteOpenHelper(context, if 
     fun transferCandidates(): List<Transfer> { val s=snapshot();return TransferMatcher.candidates(s.entries,s.accounts,s.transfers,s.ignored) }
     private fun reconcile() {
         val s=snapshot()
-        TransferMatcher.automatic(s.entries,s.accounts,s.transfers,s.ignored).forEach { pair -> writableDatabase.insertOrThrow("transfers",null,values("outgoing" to pair.outgoing,"incoming" to pair.incoming)) }
+        val sources=adoptionState().getJSONObject("sources")
+        val adopted=sources.keys().asSequence().map { sources.getJSONObject(it).getLong("entry_id") }.toSet()
+        TransferMatcher.automatic(s.entries.filter { it.id !in adopted },s.accounts,s.transfers,s.ignored).forEach { pair -> writableDatabase.insertOrThrow("transfers",null,values("outgoing" to pair.outgoing,"incoming" to pair.incoming,"manual" to 0)) }
     }
     fun previewImport(entries: List<Entry>): Pair<Int,Int> {
         val known=readableDatabase.rawQuery("SELECT import_key FROM entries WHERE import_key IS NOT NULL",null).use { c ->
@@ -245,18 +252,89 @@ class Store(context: Context, val demo: Boolean) : SQLiteOpenHelper(context, if 
         }
     }
     private fun entryJson(e: Entry) = JSONObject().put("id",e.id).put("date",e.date).put("merchant",e.merchant).put("amount",e.amount).put("category",e.category).put("payment",e.payment).put("kind",e.kind).put("notes",e.notes).put("group",e.group).put("parts",JSONArray(partsJson(e.parts))).put("receipt",e.receipt).put("counterparty",e.counterparty).put("import_key",e.importKey ?: JSONObject.NULL).put("expected_contribution",e.expectedContribution ?: JSONObject.NULL)
+    private fun createBankAdoption(db:SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS bank_adoption_state(id INTEGER PRIMARY KEY CHECK(id=1),data TEXT NOT NULL)")
+    }
+    private fun adoptionState(db:SQLiteDatabase=readableDatabase):JSONObject = db.rawQuery("SELECT data FROM bank_adoption_state WHERE id=1",null).use { c ->
+        if(c.moveToFirst())JSONObject(c.getString(0)) else JSONObject().put("mappings",JSONObject()).put("sources",JSONObject()).put("batches",JSONArray())
+    }
+    private fun transferFlags(db:SQLiteDatabase=readableDatabase):Map<Long,Int> = db.rawQuery("SELECT outgoing,manual FROM transfers",null).use { c -> buildMap { while(c.moveToNext())put(c.getLong(0),c.getInt(1)) } }
+    private fun portableState(db:SQLiteDatabase=readableDatabase):JSONObject {
+        val s=snapshot();val flags=transferFlags(db)
+        return JSONObject().put("categories",JSONArray(s.categories)).put("payments",JSONArray(s.payments))
+            .put("entries",JSONArray().apply { s.entries.forEach { e ->
+                put(entryJson(e).put("shortcut_source",false).put("receipt_hash",receipt(e.id)?.let { image -> java.security.MessageDigest.getInstance("SHA-256").digest(image).joinToString("") { "%02x".format(it) } } ?: JSONObject.NULL))
+            } })
+            .put("accounts",JSONArray().apply { s.accounts.forEach { put(JSONObject().put("name",it.name).put("share",it.share).put("share_income",it.shareIncome).put("iban",it.iban)) } })
+            .put("transfers",JSONArray().apply { s.transfers.forEach { put(JSONObject().put("outgoing",it.outgoing).put("incoming",it.incoming).put("manual",flags[it.outgoing] ?: 1)) } })
+            .put("ignored",JSONArray().apply { s.ignored.forEach { put(JSONObject().put("outgoing",it.outgoing).put("incoming",it.incoming)) } })
+            .put("wealth",s.wealth).put("bank_adoption",adoptionState(db))
+    }
+    private fun fromPortable(j:JSONObject):Entry = Entry(id=j.exactLong("id"),date=j.getString("date"),merchant=j.getString("merchant"),amount=j.exactLong("amount"),category=j.getString("category"),payment=j.getString("payment"),kind=j.getString("kind"),notes=j.getString("notes"),group=j.getString("group"),parts=parseParts(j.getJSONArray("parts").toString()),receipt=j.optBoolean("receipt"),counterparty=j.getString("counterparty"),importKey=if(j.isNull("import_key"))null else j.getString("import_key"),expectedContribution=if(!j.has("expected_contribution") || j.isNull("expected_contribution"))null else j.exactLong("expected_contribution"))
+    private fun canonical(value:Any?):String = when(value) {
+        is JSONObject -> value.keys().asSequence().toList().sorted().joinToString(",","{","}") { JSONObject.quote(it)+":"+canonical(value.get(it)) }
+        is JSONArray -> (0 until value.length()).joinToString(",","[","]") { canonical(value.get(it)) }
+        null,JSONObject.NULL -> "null"
+        is String -> JSONObject.quote(value)
+        else -> value.toString()
+    }
+    private fun persistAdoption(db:SQLiteDatabase,before:JSONObject,next:JSONObject) {
+        // The shared core only changes ledger rows, links and adoption metadata.
+        for(key in listOf("categories","payments","accounts","wealth")) require(canonical(before.get(key))==canonical(next.get(key))) { L10n.t("Ungültige Bankübernahme.") }
+        val old=before.getJSONArray("entries").objects().associateBy { it.getLong("id") }
+        val fresh=next.getJSONArray("entries").objects().associateBy { it.getLong("id") }
+        require(old.keys.filter { it !in fresh }.none { it in Wealth.linked(wealth(db)) }) { L10n.t("Zuerst Bankzuordnung im Vermögensjournal aufheben.") }
+        val changedLinks=canonical(before.getJSONArray("transfers"))!=canonical(next.getJSONArray("transfers"))
+        val changedIgnored=canonical(before.getJSONArray("ignored"))!=canonical(next.getJSONArray("ignored"))
+        if(changedLinks) db.delete("transfers",null,null)
+        if(changedIgnored) db.delete("ignored",null,null)
+        old.keys.filter { it !in fresh }.forEach { db.delete("entries","id=?",arrayOf(it.toString())) }
+        fresh.forEach { (id,j) ->
+            if(old[id]==null) {
+                val e=fromPortable(j);Ledger.validate(e)
+                db.execSQL("INSERT INTO entries(id,date,merchant,amount,category,payment,kind,notes,group_name,parts,counterparty) VALUES (?,?,?,1,?,'','expense','','','[]','')",arrayOf(id,e.date,e.merchant,e.category))
+                putEntry(db,e)
+            } else if(canonical(old[id])!=canonical(j)) putEntry(db,fromPortable(j))
+        }
+        if(changedLinks) next.getJSONArray("transfers").objects().forEach { j -> db.insertOrThrow("transfers",null,values("outgoing" to j.exactLong("outgoing"),"incoming" to j.exactLong("incoming"),"manual" to j.optInt("manual",1))) }
+        if(changedIgnored) next.getJSONArray("ignored").objects().forEach { j -> db.insertOrThrow("ignored",null,values("outgoing" to j.exactLong("outgoing"),"incoming" to j.exactLong("incoming"))) }
+        db.insertWithOnConflict("bank_adoption_state",null,values("id" to 1,"data" to next.getJSONObject("bank_adoption").toString()),SQLiteDatabase.CONFLICT_REPLACE)
+    }
+    fun bankAdoptionPreview(data:JSONObject):JSONObject {
+        require(!demo) { L10n.t("Live-Bankabrufe sind im Demo-Datensatz deaktiviert.") }
+        return BankAdoptionCore.call(providerContext,"preview",JSONObject(data.toString()).put("state",portableState()))
+    }
+    fun bankAdoptionApply(data:JSONObject):JSONObject = transaction { db ->
+        require(!demo) { L10n.t("Live-Bankabrufe sind im Demo-Datensatz deaktiviert.") }
+        val before=portableState(db)
+        val result=BankAdoptionCore.call(providerContext,"apply",JSONObject(data.toString()).put("state",before))
+        persistAdoption(db,before,result.getJSONObject("state"));result
+    }
+    fun bankAdoptionUndo(batchId:String):JSONObject = transaction { db ->
+        require(!demo) { L10n.t("Live-Bankabrufe sind im Demo-Datensatz deaktiviert.") }
+        val before=portableState(db)
+        val result=BankAdoptionCore.call(providerContext,"undo",JSONObject().put("state",before).put("batch_id",batchId))
+        persistAdoption(db,before,result.getJSONObject("state"));result
+    }
+    fun bankAdoptionMappedPayment(account:JSONObject,bankCode:String):String {
+        val iban=account.optString("iban").replace(Regex("\\s+"),"").uppercase(java.util.Locale.ROOT)
+        val key=if(iban.isNotBlank())"iban:"+iban else "national:"+bankCode+":"+account.optString("account_number")
+        return adoptionState().getJSONObject("mappings").optString(key)
+    }
+    fun bankAdoptionHistory():JSONArray = JSONArray(adoptionState().getJSONArray("batches").toString())
     fun backup(output: OutputStream) = transaction { _ ->
         val s=snapshot()
         require(s.entries.size <= 50000 && s.categories.size <= 2000 && s.payments.size <= 2000) { L10n.t("Datensatz für dieses Sicherungsformat zu groß.") }
         readableDatabase.rawQuery("SELECT COALESCE(SUM(length(image)),0) FROM receipts",null).use { c -> c.moveToFirst();require(c.getLong(0)<=512_000_000) { L10n.t("Belege für dieses Sicherungsformat zu groß (max. 512 MB).") } }
         val metadata=JSONObject().put("format","kassensturz-android").put("version",1).put("category_defaults_version",1).put("dataset",if(demo)"demo" else "private").put("created_at",java.time.Instant.now().toString())
-            .put("wealth",s.wealth).put("version",if(s.entries.any { it.expectedContribution!=null })3 else if(Wealth.assets(s.wealth).isEmpty())1 else 2)
+            .put("wealth",s.wealth).put("version",if(adoptionState().getJSONArray("batches").length()>0)4 else if(s.entries.any { it.expectedContribution!=null })3 else if(Wealth.assets(s.wealth).isEmpty())1 else 2)
             .put("payment_types",JSONObject(s.paymentTypes))
             .put("categories",JSONArray(s.categories)).put("payments",JSONArray(s.payments))
             .put("entries",JSONArray().apply { s.entries.forEach { put(entryJson(it)) } })
             .put("accounts",JSONArray().apply { s.accounts.forEach { put(JSONObject().put("name",it.name).put("share",it.share).put("share_income",it.shareIncome).put("iban",it.iban)) } })
             .put("ignored",JSONArray().apply { s.ignored.forEach { put(JSONObject().put("outgoing",it.outgoing).put("incoming",it.incoming)) } })
-            .put("transfers",JSONArray().apply { s.transfers.forEach { put(JSONObject().put("outgoing",it.outgoing).put("incoming",it.incoming)) } })
+            .put("transfers",JSONArray().apply { val flags=transferFlags();s.transfers.forEach { put(JSONObject().put("outgoing",it.outgoing).put("incoming",it.incoming).put("manual",flags[it.outgoing] ?: 1)) } })
+        if(metadata.getInt("version")==4) metadata.put("bank_adoption",adoptionState())
         val raw=metadata.toString().toByteArray(Charsets.UTF_8)
         require(raw.size <= 16_000_000) { L10n.t("Datensatz für dieses Sicherungsformat zu groß.") }
         ZipOutputStream(output).use { zip ->
@@ -268,7 +346,7 @@ class Store(context: Context, val demo: Boolean) : SQLiteOpenHelper(context, if 
         ZipInputStream(input).use { zip ->
             require(zip.nextEntry?.name == "data.json") { L10n.t("Keine Kassensturz-Android-Sicherung.") }
             val meta=JSONObject(readLimited(zip,16_000_000).toString(Charsets.UTF_8))
-            require(meta.getString("format")=="kassensturz-android" && meta.getInt("version") in 1..3) { L10n.t("Unbekanntes Sicherungsformat.") }
+            require(meta.getString("format")=="kassensturz-android" && meta.getInt("version") in 1..4) { L10n.t("Unbekanntes Sicherungsformat.") }
             val wealth=Wealth.validate(meta.optJSONObject("wealth") ?: Wealth.empty())
             val cats=meta.getJSONArray("categories").strings().toMutableList()
             require(cats.isNotEmpty()) { L10n.t("Ungültige Kategorien in der Sicherung.") }
@@ -279,7 +357,7 @@ class Store(context: Context, val demo: Boolean) : SQLiteOpenHelper(context, if 
             val rows=meta.getJSONArray("entries").objects()
             require(rows.size <= 50000) { L10n.t("Zu viele Buchungen.") }
             val expectedReceipts=mutableSetOf<Long>()
-            listOf("csv_undo_entries","csv_undo","ignored","transfers","receipts","entries","accounts","payment_types","payments","categories").forEach { db.delete(it,null,null) }
+            listOf("bank_adoption_state","csv_undo_entries","csv_undo","ignored","transfers","receipts","entries","accounts","payment_types","payments","categories").forEach { db.delete(it,null,null) }
             cats.forEach { db.insertOrThrow("categories",null,values("name" to it)) }; payments.forEach { db.insertOrThrow("payments",null,values("name" to it)) }
             rows.forEach { j ->
                 val e=Entry(id=j.exactLong("id"),date=j.getString("date"),merchant=j.getString("merchant"),amount=j.exactLong("amount"),category=j.getString("category"),payment=j.getString("payment"),kind=j.getString("kind"),notes=j.getString("notes"),group=j.getString("group"),parts=parseParts(j.getJSONArray("parts").toString()),counterparty=j.getString("counterparty"),importKey=if(j.isNull("import_key")) null else j.getString("import_key"),expectedContribution=if(!j.has("expected_contribution") || j.isNull("expected_contribution")) null else j.exactLong("expected_contribution"))
@@ -295,7 +373,11 @@ class Store(context: Context, val demo: Boolean) : SQLiteOpenHelper(context, if 
                 val bankNames=snapshot().accounts.map { it.name }.toSet()
                 types.keys().forEach { name -> val kind=types.getString(name);require(name in payments && name !in bankNames && kind in listOf("cash","other")) { L10n.t("Ungültiger Zahlungsmitteltyp.") };db.insertOrThrow("payment_types",null,values("name" to name,"kind" to kind)) }
             }
-            meta.getJSONArray("transfers").objects().forEach { j -> link(Transfer(j.exactLong("outgoing"),j.exactLong("incoming"))) }
+            meta.getJSONArray("transfers").objects().forEach { j ->
+                link(Transfer(j.exactLong("outgoing"),j.exactLong("incoming")))
+                require(j.optInt("manual",1) in 0..1) { L10n.t("Ungültige Umbuchungsfreigabe.") }
+                db.update("transfers",values("manual" to j.optInt("manual",1)),"outgoing=?",arrayOf(j.exactLong("outgoing").toString()))
+            }
             meta.optJSONArray("ignored")?.objects()?.forEach { j ->
                 db.insertOrThrow("ignored",null,values("outgoing" to j.exactLong("outgoing"),"incoming" to j.exactLong("incoming")))
             }
@@ -314,13 +396,21 @@ class Store(context: Context, val demo: Boolean) : SQLiteOpenHelper(context, if 
             require(Wealth.linked(wealth).all { it in ids }) { L10n.t("Vermögensumbuchung verweist auf fehlende Bankbuchung.") }
             validateWealthLinks(db,wealth)
             putWealth(db,wealth)
+            if(meta.has("bank_adoption")) {
+                val adoption=meta.getJSONObject("bank_adoption")
+                val nonempty=adoption.optJSONObject("mappings")?.length()!=0 || adoption.optJSONObject("sources")?.length()!=0 || adoption.optJSONArray("batches")?.length()!=0
+                require(!nonempty || meta.getInt("version")==4) { L10n.t("Bankübernahmehistorie benötigt Sicherungsformat 4.") }
+                val state=portableState(db).put("bank_adoption",adoption)
+                BankAdoptionCore.call(providerContext,"validate",JSONObject().put("state",state))
+                db.insertOrThrow("bank_adoption_state",null,values("id" to 1,"data" to meta.getJSONObject("bank_adoption").toString()))
+            }
         }
     }
     companion object {
         fun inspectBackup(input: InputStream): BackupSummary = ZipInputStream(input).use { zip ->
             require(zip.nextEntry?.name == "data.json") { L10n.t("Keine Kassensturz-Sicherung.") }
             val meta=JSONObject(readLimited(zip,16_000_000).toString(Charsets.UTF_8))
-            require(meta.getString("format")=="kassensturz-android" && meta.getInt("version") in 1..3) { L10n.t("Unbekanntes Sicherungsformat.") }
+            require(meta.getString("format")=="kassensturz-android" && meta.getInt("version") in 1..4) { L10n.t("Unbekanntes Sicherungsformat.") }
             Wealth.validate(meta.optJSONObject("wealth") ?: Wealth.empty())
             val entries=meta.getJSONArray("entries").objects()
             require(entries.size<=50000) { L10n.t("Zu viele Buchungen.") }

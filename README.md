@@ -396,3 +396,10 @@ Provider-specific live APIs remain conditional/unactivated; see
 Server deployment maintenance (1.5.1): shared version aligned; native code and
 versionCode unchanged. The external Caddy updater fix applies only to Server/Local
 deployment sources. No new APK was built.
+
+## Bank transaction adoption (1.6.0)
+
+Explicit reviewed FinTS adoption with account mapping, conservative duplicate checks,
+credit classification and confirmed cross-bank transfer links. Each adoption has a
+persisted change journal with scoped, conflict-safe Undo, including text changes.
+Full ZIP backups carry the journal in format 4. See [BANK_ADOPTION.md](docs/BANK_ADOPTION.md).
