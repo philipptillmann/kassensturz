@@ -631,3 +631,10 @@ Reviewed Smartbroker+, Wüstenrot, Alte Leipziger and Allianz CSV/document balan
 optional FinTS securities/account-balance reads with explicit wealth adoption.
 Provider-specific live APIs remain conditional/unactivated; see
 [capabilities, import rules and official sources](docs/WEALTH_PROVIDERS.md).
+
+## Bank transaction adoption (1.6.0)
+
+Explicit reviewed FinTS adoption with account mapping, conservative duplicate checks,
+credit classification and confirmed cross-bank transfer links. Each adoption has a
+persisted change journal with scoped, conflict-safe Undo, including text changes.
+Full ZIP backups carry the journal in format 4. See [BANK_ADOPTION.md](docs/BANK_ADOPTION.md).

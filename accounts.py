@@ -1,6 +1,7 @@
 """Own-account configuration and conservative internal transfer matching."""
 from contextlib import nullcontext
 import datetime
+import json
 from collections import Counter
 import re
 from decimal import Decimal, InvalidOperation
@@ -120,7 +121,14 @@ def reconcile_transfers(db):
         used={row[0] for row in con.execute('SELECT outgoing_id FROM transfer_links UNION SELECT incoming_id FROM transfer_links')}
         pairs=[p for p in candidate_pairs(con) if p['outgoing_id'] not in used and p['incoming_id'] not in used]
         out_counts=Counter(p['outgoing_id'] for p in pairs);in_counts=Counter(p['incoming_id'] for p in pairs)
+        adopted = {r[0] for r in con.execute("SELECT id FROM transactions WHERE import_key LIKE 'bank-adoption:%'")}
+        history = con.execute('SELECT data FROM bank_adoption_state WHERE id=1').fetchone()
+        if history:
+            adopted.update(s['entry_id'] for s in json.loads(history[0])['sources'].values())
         for pair in pairs:
+            # Reviewed bank adoption requires explicit confirmation, even with IBAN evidence.
+            if pair['outgoing_id'] in adopted or pair['incoming_id'] in adopted:
+                continue
             if pair['evidence'] and out_counts[pair['outgoing_id']]==1 and in_counts[pair['incoming_id']]==1:
                 con.execute('INSERT INTO transfer_links VALUES (?,?,0)',(pair['outgoing_id'],pair['incoming_id']))
 

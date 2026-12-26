@@ -40,3 +40,5 @@
 !fints_readonly.py
 
 !wealth_providers.py
+!bank_adoption.py
+!bank_adoption_store.py

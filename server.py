@@ -370,6 +370,7 @@ def create_app(password=None, public_url=None):
     def index():
         return send_from_directory(ledger.ROOT / 'static', 'index.html')
 
+    @web.get('/bank-adoption.js')
     @web.get('/wealth-providers.js')
     @web.get('/fints.js')
     @web.get('/app.js')
