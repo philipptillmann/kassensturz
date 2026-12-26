@@ -44,6 +44,8 @@ fi
 # Local deployment settings stay outside tracked source files.
 if [[ -f compose.server-local.yaml ]]; then
   compose_files+=(-f compose.server-local.yaml)
+  # This override is reserved for an existing host reverse proxy.
+  external_proxy=true
 elif [[ "$external_proxy" == true ]]; then
   echo "External proxy mode requires compose.server-local.yaml with a loopback app port mapping." >&2
   exit 1
