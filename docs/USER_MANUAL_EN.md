@@ -1,6 +1,6 @@
 # Kassensturz user manual
 
-Version 1.5.0 · English
+Version 1.6.0 · English
 
 ## Getting started
 
@@ -72,7 +72,13 @@ Open Bank downloads (Android: More → Open bank connections) to create profiles
 
 The view shows separate SEPA accounts, booked balances with their own bank dates and booked transactions for a chosen period, up to 366 days through today. A bank may provide less history or restrict FinTS functionality; product registration alone does not grant access. Manual TAN, image/QR challenges and push approval are supported; animated chipTAN flicker is not implemented. Wait five seconds between push status checks.
 
-The integration cannot initiate payments or create expenses: bank downloads are a separate view and do not change CSV imports or expense charts. A successful download replaces the bank's cached snapshot; errors preserve it, while editing/deleting the profile clears it. Demo disables live access. Bank profiles and cached downloads are excluded from portable ZIP backups. Android downloads on-device without a Kassensturz server. Setup and limitations are documented in docs/FINTS.md.
+The integration cannot initiate payments. Downloading alone does not create ledger entries; only explicitly confirmed transaction adoption changes the overview. A successful download replaces the bank's cached snapshot; errors preserve it, while editing/deleting the profile clears it. Demo disables live access. Bank profiles and cached downloads are excluded from portable ZIP backups. Android downloads on-device without a Kassensturz server. Setup and limitations are documented in docs/FINTS.md.
+
+## Adopt bank transactions and undo
+
+Under Bank downloads choose Adopt transactions and map the account to a bank payment method. Review new, known and uncertain rows, edit descriptions, categories and notes, and explicitly classify credits. Decide whether possible CSV/manual matches are existing entries or new transactions. Confirm own-transfer pairs against earlier entries; both remain visible and are neutral in effective costs. Only confirming the preview writes to the overview. EUR and booked transactions only; no background imports.
+
+Each confirmed adoption has its own history item with Undo. Undo removes new entries and restores prior descriptions, notes and transfer links. Unrelated later entries survive; conflicting later changes or dependent adoptions block undo instead of overwriting newer work. Full ZIP backups preserve this history in format 4. See docs/BANK_ADOPTION.md.
 
 ## Brokerage, building-savings and insurance providers
 
@@ -88,7 +94,7 @@ Use Full ZIP backup for the selected dataset. It includes entries, settings, rec
 
 Keep private backups outside GitHub. Portable ZIP files contain unencrypted financial data even if the server database is encrypted. Store them securely and keep separate copies. Restore validates the archive and replaces the selected dataset after confirmation, including its existing receipts and undo history. Check the dataset first.
 
-Backup formats 1 and 2 cover older data; format 3 is required when agreed contributions are present. Older app versions may reject newer formats. Update the destination before restoring, and keep a backup before testing transfers between installations. Android and server are independent; server import-history metadata is not preserved through every Android backup round trip.
+Backup formats 1 and 2 cover older data; format 3 is required when agreed contributions are present. Format 4 preserves bank-adoption history and source identities. Older app versions may reject newer formats. Update the destination before restoring, and keep a backup before testing transfers between installations. Android and server are independent; bank-adoption history is preserved in format 4; live bank profiles and the separate CSV undo history are excluded.
 
 ## iPhone Shortcuts API — server only
 

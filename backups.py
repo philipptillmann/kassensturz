@@ -13,13 +13,14 @@ import app as ledger
 import accounts
 import shortcut_api
 import wealth
+import bank_adoption
 from tools.export_android import write_archive
 
 MAX_ARCHIVE_BYTES = 544_000_000
 MAX_METADATA = 16_000_000
 MAX_RECEIPT = 4_000_000
 MAX_RECEIPTS = 512_000_000
-TABLES = ('wealth_state', 'shortcut_imports', 'transfer_ignored', 'transfer_links', 'receipt_images', 'items',
+TABLES = ('bank_adoption_state', 'wealth_state', 'shortcut_imports', 'transfer_ignored', 'transfer_links', 'receipt_images', 'items',
           'transactions', 'account_settings', 'payment_types', 'category_aliases', 'payment_methods', 'categories')
 
 
@@ -58,7 +59,7 @@ def bounded_read(stream, maximum):
 
 
 def _insert_metadata(meta, con):
-    if not isinstance(meta, dict) or meta.get('format') != 'kassensturz-android' or type(meta.get('version')) is not int or meta['version'] not in (1, 2, 3):
+    if not isinstance(meta, dict) or meta.get('format') != 'kassensturz-android' or type(meta.get('version')) is not int or meta['version'] not in (1, 2, 3, 4):
         raise ValueError('Unbekanntes Kassensturz-Sicherungsformat.')
     cats, payments = names(meta['categories']), names(meta['payments'])
     if not cats:
@@ -195,6 +196,11 @@ def _insert_metadata(meta, con):
         if len(signs) == 2 and signs[0] == signs[1]:
             raise ValueError('Ungültige Gegenbuchungen im Vermögensjournal.')
     wealth.store(con, doc)
+    if 'bank_adoption' in meta:
+        if meta['version'] != 4:
+            raise ValueError('Bankübernahmehistorie erfordert Sicherungsformat 4.')
+        history = bank_adoption.validate_history(meta)
+        con.execute('INSERT INTO bank_adoption_state VALUES (1,?)', (json.dumps(history, ensure_ascii=False),))
     return receipts, {'entries': len(rows), 'receipts': len(receipts), 'categories': len(cats),
                       'dataset': text(meta.get('dataset','unknown'), 20),
                       'created_at': text(meta.get('created_at',''), 100)}

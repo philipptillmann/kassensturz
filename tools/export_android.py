@@ -92,6 +92,13 @@ def write_archive(source, output, dataset=None):
                 if meta['wealth']['assets']:
                     meta['version'] = 2
         if any(e.get('expected_contribution') is not None for e in entries): meta['version'] = 3
+        if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='bank_adoption_state'").fetchone():
+            row = con.execute('SELECT data FROM bank_adoption_state WHERE id=1').fetchone()
+            if row:
+                import bank_adoption
+                meta['bank_adoption'] = json.loads(row[0])
+                bank_adoption.validate_history(meta)
+                meta['version'] = 4
         meta['created_at'] = datetime.datetime.now(datetime.timezone.utc).isoformat()
         if dataset is not None:
             meta['dataset'] = dataset

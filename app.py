@@ -25,6 +25,7 @@ def init(db=None):
         CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, csrf TEXT NOT NULL, expires INTEGER NOT NULL, auth_version TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS categories(name TEXT PRIMARY KEY);
         CREATE TABLE IF NOT EXISTS wealth_state(id INTEGER PRIMARY KEY CHECK(id=1),data TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS bank_adoption_state(id INTEGER PRIMARY KEY CHECK(id=1),data TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS category_aliases(alias TEXT PRIMARY KEY, name TEXT NOT NULL REFERENCES categories(name));
         CREATE TABLE IF NOT EXISTS payment_methods(name TEXT PRIMARY KEY);
         CREATE TABLE IF NOT EXISTS payment_types(name TEXT PRIMARY KEY REFERENCES payment_methods(name) ON DELETE CASCADE, kind TEXT NOT NULL CHECK(kind IN ('cash','other')));

@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from flask import g, jsonify, request
 import app as ledger
 from fints_readonly import Manager, configuration
+import bank_adoption_store as adoption
 
 
 def register(web, failure):
@@ -51,8 +52,33 @@ def register(web, failure):
             rows = con.execute('SELECT * FROM fints_connections ORDER BY id').fetchall()
         with manager.lock:
             active = {job.connection_id:job.id for job in manager.jobs.values() if job.owner == owner(path) and not job.cancelled and job.state['state'] in ('working','method','tan') and time.monotonic()-job.created < 900}
-        return jsonify(connections=[dict(id=r['id'], config=json.loads(r['config']), snapshot=json.loads(r['snapshot']) if r['snapshot'] else None, active_job=active.get(r['id'])) for r in rows], demo=False,
+        mappings = adoption.history(path)['mappings']
+        connections = []
+        for r in rows:
+            config = json.loads(r['config'])
+            snapshot = json.loads(r['snapshot']) if r['snapshot'] else None
+            if snapshot:
+                for account in snapshot['accounts']:
+                    account['adoption_payment_method'] = mappings.get(adoption.core.account_key(account, config['bank_code']), '')
+            connections.append(dict(id=r['id'], config=config, snapshot=snapshot, active_job=active.get(r['id'])))
+        return jsonify(connections=connections, demo=False,
             product_configured=bool(os.environ.get('FINTS_PRODUCT_ID')), allowed_hosts=[s.strip() for s in os.environ.get('FINTS_ALLOWED_HOSTS','').split(',') if s.strip()])
+
+    @web.get('/api/fints/adoptions')
+    def adoption_history():
+        return jsonify(adoption.history(db()))
+
+    @web.post('/api/fints/adoption-preview')
+    def adoption_preview():
+        return jsonify(adoption.preview(db(), request.get_json()))
+
+    @web.post('/api/fints/adoption-apply')
+    def adoption_apply():
+        return jsonify(adoption.apply(db(), request.get_json()))
+
+    @web.post('/api/fints/adoption-undo')
+    def adoption_undo():
+        return jsonify(adoption.undo(db(), request.get_json()))
 
     @web.post('/api/fints/connections')
     def save():
