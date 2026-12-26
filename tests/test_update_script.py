@@ -51,6 +51,15 @@ exit 0
         self.assertEqual(log.count('up -d --no-deps --wait --wait-timeout 120 app'),2)
         self.assertNotIn('up -d --wait ',log)
 
+    def test_local_override_automatically_selects_external_proxy(self):
+        (self.root/'compose.server-local.yaml').write_text('services: {}\n')
+        result,log=self.run_update()
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertIn('build app',log)
+        self.assertIn('up -d --no-deps --wait --wait-timeout 120 app',log)
+        self.assertNotIn('up -d --wait ',log)
+        self.assertTrue((self.root/'.external-proxy-deployment').exists())
+
     def test_default_deployment_still_starts_full_stack(self):
         result,log=self.run_update()
         self.assertEqual(result.returncode,0,result.stderr)

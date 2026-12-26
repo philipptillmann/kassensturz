@@ -176,20 +176,26 @@ protocol header; the loopback binding prevents direct network access to the app.
 The proxy should forward to that loopback port and set `X-Forwarded-Proto: https`.
 Do not put passwords or private hostnames in tracked files.
 
-After initially pulling the updated script, run:
+After initially pulling the updated script and creating the override, run:
 
 ```bash
-./update.sh --external-proxy
+./update.sh
 ```
 
-This records the choice in the ignored `.external-proxy-deployment` marker.
+The presence of `compose.server-local.yaml` automatically selects external-proxy
+mode and records it in the ignored `.external-proxy-deployment` marker.
+The explicit `--external-proxy` flag remains supported.
 Subsequent `./update.sh` calls automatically load `compose.server-local.yaml`
 and build/start only `app`, with `--no-deps`. They do not start, stop or modify
 Caddy. For encrypted storage, continue passing `--encrypted` as well. The local
 override is applied after the encryption Compose file. Configuration is validated
 before any build or container replacement. A missing override aborts the update.
 
-To deliberately return to the bundled Caddy setup, remove the marker and review
-port conflicts and the local override before updating. Default installations
-without this marker/flag retain the full-stack update behavior. Neither mode
+To deliberately return to the bundled Caddy setup, remove both the marker and the local override, then review
+port conflicts before updating. Default installations
+without this override/marker/flag retain the full-stack update behavior. Neither mode
 supports editing tracked Compose files; keep custom settings in the local override.
+
+If an earlier attempt left the bundled Caddy container behind, remove only that
+Compose service once with `docker compose rm -sf caddy`. This does not remove
+volumes or stop the system Caddy. Do not stop the system Caddy or use `down -v`.
