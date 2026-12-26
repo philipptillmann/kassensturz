@@ -392,3 +392,7 @@ Reviewed Smartbroker+, Wüstenrot, Alte Leipziger and Allianz CSV/document balan
 optional FinTS securities/account-balance reads with explicit wealth adoption.
 Provider-specific live APIs remain conditional/unactivated; see
 [capabilities, import rules and official sources](docs/WEALTH_PROVIDERS.md).
+
+Server deployment maintenance (1.5.1): shared version aligned; native code and
+versionCode unchanged. The external Caddy updater fix applies only to Server/Local
+deployment sources. No new APK was built.
